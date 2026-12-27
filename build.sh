@@ -17,5 +17,5 @@ d8 --min-api 24 --lib "$ANDROID_JAR" --output build/dex $(find build/classes/com
 (cd build/dex && jar uf ../app-unsigned.apk classes.dex)
 (cd build/native && jar uf ../app-unsigned.apk lib/arm64-v8a/libwm_engine.so)
 java -cp build/classes ZipAlign build/app-unsigned.apk build/app-aligned.apk
-apksigner sign --ks tools/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out dist/WMHome-Build1.apk build/app-aligned.apk
-echo "Built dist/WMHome-Build1.apk"
+apksigner sign --ks tools/debug.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey --out dist/WMHome-Build2.apk build/app-aligned.apk
+echo "Built dist/WMHome-Build2.apk"

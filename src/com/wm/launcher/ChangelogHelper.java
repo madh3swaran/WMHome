@@ -81,10 +81,11 @@ public final class ChangelogHelper {
             );
         } else {
             body.setText(
-                "• Unified Windows Phone 8.1 & Windows 10 Mobile/10X modes\n" +
-                "• Adapted WP8.1 & W10X Fluent icons across Start & All Apps\n" +
-                "• Smooth touch animations, 1x speed & modern Windows Settings\n" +
-                "• Android 7–17 support & GitHub auto-update checker"
+                "• Silky-smooth All Apps scrolling & Start ↔ Apps transitions\n" +
+                "• Integrated inline Search Bar on All Apps screen\n" +
+                "• Permanent Default Home Launcher fix (RoleManager)\n" +
+                "• Floating Gestures Ball with quick widgets & Settings hub\n" +
+                "• In-app GitHub release download & installer"
             );
         }
         box.addView(body);
