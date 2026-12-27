@@ -177,6 +177,7 @@ public final class SettingsActivity extends Activity {
         cAnim.addView(speedRow);
 
         addSwitch(cAnim, "Live Tile 3D flip animations", theme.liveTileFlip, checked -> { theme.liveTileFlip = checked; theme.save(this); });
+        addSwitch(cAnim, "Gestures Ball (Floating Widgets & Quick Hub)", theme.gesturesBallEnabled, checked -> { theme.gesturesBallEnabled = checked; theme.save(this); });
         addSwitch(cAnim, "Show more Tiles (6-column grid)", theme.columns == 6, checked -> { theme.columns = checked ? 6 : 4; theme.save(this); });
         addSwitch(cAnim, "Show tile labels", theme.showTileLabels, checked -> { theme.showTileLabels = checked; theme.save(this); });
         addSwitch(cAnim, "Haptic touch feedback", theme.hapticFeedback, checked -> { theme.hapticFeedback = checked; theme.save(this); });
@@ -189,6 +190,15 @@ public final class SettingsActivity extends Activity {
         addActionRow(cSys, "Check for Updates (GitHub)", v -> GitHubUpdater.checkNow(this, false));
         addActionRow(cSys, "Grant All App Permissions", v -> requestAllPermissionsNow());
         addActionRow(cSys, "Set as Default Home Launcher", v -> {
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    android.app.role.RoleManager rm = (android.app.role.RoleManager) getSystemService(ROLE_SERVICE);
+                    if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)) {
+                        startActivityForResult(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME), 3002);
+                        return;
+                    }
+                } catch (Exception ignored) {}
+            }
             try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
             catch (Exception e) { Toast.makeText(this, "Open Settings > Apps > Default apps > Home app", Toast.LENGTH_LONG).show(); }
         });

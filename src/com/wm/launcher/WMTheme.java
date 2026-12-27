@@ -45,6 +45,7 @@ public final class WMTheme {
     public boolean showTileLabels = true;
     public boolean hapticFeedback = true;
     public boolean autoUpdateCheck = true;
+    public boolean gesturesBallEnabled = false;
 
     public static WMTheme load(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -68,6 +69,7 @@ public final class WMTheme {
         t.showTileLabels = sp.getBoolean("show_tile_labels", true);
         t.hapticFeedback = sp.getBoolean("haptic_feedback", true);
         t.autoUpdateCheck = sp.getBoolean("auto_update_check", true);
+        t.gesturesBallEnabled = sp.getBoolean("gestures_ball_enabled", false);
         return t;
     }
 
@@ -91,6 +93,7 @@ public final class WMTheme {
             .putBoolean("show_tile_labels", showTileLabels)
             .putBoolean("haptic_feedback", hapticFeedback)
             .putBoolean("auto_update_check", autoUpdateCheck)
+            .putBoolean("gestures_ball_enabled", gesturesBallEnabled)
             .apply();
     }
 

@@ -3,6 +3,7 @@ package com.wm.launcher;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.role.RoleManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -13,19 +14,25 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class MainActivity extends Activity implements WMCanvasView.HostCallback {
     private static final int REQ_PERMS = 1001;
+    private static final int REQ_ROLE_HOME = 1002;
     private WMCanvasView wmView;
+    private EditText inlineSearchBox;
     private BroadcastReceiver pkgReceiver;
     private BroadcastReceiver statusReceiver;
 
@@ -35,8 +42,39 @@ public final class MainActivity extends Activity implements WMCanvasView.HostCal
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         configureSystemBars();
 
+        float d = getResources().getDisplayMetrics().density;
+        FrameLayout root = new FrameLayout(this);
         wmView = new WMCanvasView(this, this);
-        setContentView(wmView);
+        root.addView(wmView, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // Integrated inline Search Bar for All Apps screen
+        inlineSearchBox = new EditText(this);
+        inlineSearchBox.setHint("Search apps");
+        inlineSearchBox.setHintTextColor(0xFF99A4B4);
+        inlineSearchBox.setTextColor(Color.WHITE);
+        inlineSearchBox.setTextSize(14.5f);
+        inlineSearchBox.setSingleLine(true);
+        inlineSearchBox.setBackgroundColor(Color.TRANSPARENT);
+        inlineSearchBox.setPadding(Math.round(12 * d), 0, Math.round(12 * d), 0);
+        inlineSearchBox.setGravity(Gravity.CENTER_VERTICAL);
+        inlineSearchBox.setVisibility(View.GONE);
+        inlineSearchBox.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (wmView != null) wmView.applySearchFilter(s.toString());
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+
+        FrameLayout.LayoutParams sbLp = new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, Math.round(36 * d));
+        sbLp.topMargin = Math.round(40 * d);
+        sbLp.leftMargin = Math.round(58 * d);
+        sbLp.rightMargin = Math.round(58 * d);
+        root.addView(inlineSearchBox, sbLp);
+
+        setContentView(root);
 
         pkgReceiver = new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
@@ -63,8 +101,23 @@ public final class MainActivity extends Activity implements WMCanvasView.HostCal
         else registerReceiver(statusReceiver, sf);
 
         requestFirstRunPermissions();
+        requestDefaultHomeIfNeeded();
         ChangelogHelper.showIfNeeded(this);
         GitHubUpdater.checkAutomaticallyIfNeeded(this);
+    }
+
+    private void requestDefaultHomeIfNeeded() {
+        SharedPreferences sp = getSharedPreferences(WMTheme.PREFS, MODE_PRIVATE);
+        if (sp.getBoolean("default_home_prompted", false)) return;
+        sp.edit().putBoolean("default_home_prompted", true).apply();
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                RoleManager rm = (RoleManager) getSystemService(Context.ROLE_SERVICE);
+                if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME) && !rm.isRoleHeld(RoleManager.ROLE_HOME)) {
+                    startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_ROLE_HOME);
+                }
+            } catch (Exception ignored) {}
+        }
     }
 
     private void requestFirstRunPermissions() {
@@ -130,7 +183,30 @@ public final class MainActivity extends Activity implements WMCanvasView.HostCal
 
     @Override
     public void onBackPressed() {
+        if (inlineSearchBox != null && inlineSearchBox.hasFocus() && inlineSearchBox.getText().length() > 0) {
+            inlineSearchBox.setText("");
+            return;
+        }
         if (wmView != null && wmView.handleBackPressed()) return;
+    }
+
+    @Override
+    public void onPageProgress(float pageX) {
+        if (inlineSearchBox == null) return;
+        if (pageX >= 0.92f) {
+            if (inlineSearchBox.getVisibility() != View.VISIBLE) {
+                WMTheme t = WMTheme.load(this);
+                inlineSearchBox.setTextColor(t.fgColor());
+                inlineSearchBox.setVisibility(View.VISIBLE);
+            }
+        } else {
+            if (inlineSearchBox.getVisibility() == View.VISIBLE) {
+                inlineSearchBox.setVisibility(View.GONE);
+                inlineSearchBox.clearFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(inlineSearchBox.getWindowToken(), 0);
+            }
+        }
     }
 
     @Override
@@ -140,8 +216,15 @@ public final class MainActivity extends Activity implements WMCanvasView.HostCal
 
     @Override
     public void onRequestSearchInput(final boolean cortanaMode) {
+        if (!cortanaMode && inlineSearchBox != null) {
+            inlineSearchBox.setVisibility(View.VISIBLE);
+            inlineSearchBox.requestFocus();
+            InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(inlineSearchBox, InputMethodManager.SHOW_IMPLICIT);
+            return;
+        }
         final EditText input = new EditText(this);
-        input.setHint(cortanaMode ? "Search apps or the web..." : "Search apps...");
+        input.setHint("Search apps or the web...");
         input.setText(wmView.getSearchQuery());
         input.setSelection(input.getText().length());
         input.setSingleLine(true);
@@ -152,21 +235,18 @@ public final class MainActivity extends Activity implements WMCanvasView.HostCal
             @Override public void afterTextChanged(Editable s) {}
         });
 
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
-            .setTitle(cortanaMode ? "Cortana Search" : "Search Apps")
+        new AlertDialog.Builder(this)
+            .setTitle("Cortana Search")
             .setView(input)
             .setPositiveButton("Show Apps", (d, w) -> NativeEngine.nativeSetPageTarget(1f, 0f))
-            .setNegativeButton("Clear", (d, w) -> wmView.applySearchFilter(""));
-
-        if (cortanaMode) {
-            b.setNeutralButton("Web Search", (d, w) -> {
+            .setNeutralButton("Web Search", (d, w) -> {
                 String q = input.getText().toString().trim();
                 if (!q.isEmpty()) {
                     Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bing.com/search?q=" + Uri.encode(q)));
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i);
                 }
-            });
-        }
-        b.show();
+            })
+            .setNegativeButton("Clear", (d, w) -> wmView.applySearchFilter(""))
+            .show();
     }
 }

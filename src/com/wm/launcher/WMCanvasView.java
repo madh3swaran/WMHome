@@ -49,6 +49,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     public interface HostCallback {
         void onOpenSettings();
         void onRequestSearchInput(boolean cortanaMode);
+        void onPageProgress(float pageX);
     }
 
     private final HostCallback callback;
@@ -99,6 +100,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     private final RectF acCollapseRect = new RectF();
     private boolean actionCenterOpen = false;
 
+    // Gestures Ball (floating quick widgets & settings hub)
+    private float ballX = -1f, ballY = -1f;
+    private boolean ballDragging = false;
+    private boolean ballMenuOpen = false;
+    private final RectF[] ballWidgetRects = new RectF[8];
+
     private boolean torchOn = false;
     private String torchCamId = null;
     private int batteryPct = 100;
@@ -130,6 +137,9 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         this.touchSlop = ViewConfiguration.get(ctx).getScaledTouchSlop();
         this.theme = WMTheme.load(ctx);
         for (int i = 0; i < 8; i++) acTileRects[i] = new RectF();
+        for (int i = 0; i < 8; i++) ballWidgetRects[i] = new RectF();
+        setWillNotDraw(false);
+        setOverScrollMode(OVER_SCROLL_NEVER);
 
         lightTypeface = Typeface.create("sans-serif-light", Typeface.NORMAL);
         regularTypeface = Typeface.create("sans-serif", Typeface.NORMAL);
@@ -383,12 +393,14 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         float targetAppScale = (pressedAppIdx >= 0) ? 0.965f : 1.0f;
         appPressScale += (targetAppScale - appPressScale) * Math.min(1f, dt * 18f);
         if (animating != 0 || anyFlipping || clockChanged || Math.abs(targetAppScale - appPressScale) > 0.002f) {
+            callback.onPageProgress(phys[0]);
             invalidate();
         }
         Choreographer.getInstance().postFrameCallback(this);
     }
 
     public boolean handleBackPressed() {
+        if (ballMenuOpen) { ballMenuOpen = false; invalidate(); return true; }
         if (actionCenterOpen) {
             actionCenterOpen = false;
             NativeEngine.nativeSetActionCenter(0f, false);
@@ -442,6 +454,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
 
         if (jumpListOpen) drawJumpListOverlay(canvas, w, h);
         if (theme.isW10() && phys[6] > 0.01f) drawActionCenter(canvas, w, h, phys[6]);
+        if (theme.gesturesBallEnabled) drawGesturesBall(canvas, w, h);
     }
 
     private void drawStartScreen(Canvas canvas, int w, int h) {
@@ -629,7 +642,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             }
             if (t.sizeType != TileItem.SIZE_SMALL && theme.showTileLabels) {
                 textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density); textPaint.setTextAlign(Paint.Align.LEFT);
-                canvas.drawText(ellipsize(t.label, t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h - pad, textPaint);
+                float maxW = t.w - pad * 2f;
+                if (t.ellipsizedLabel == null || Math.abs(t.cachedLabelW - maxW) > 1f) {
+                    t.ellipsizedLabel = ellipsize(t.label, maxW, textPaint);
+                    t.cachedLabelW = maxW;
+                }
+                canvas.drawText(t.ellipsizedLabel, t.x + pad, t.y + t.h - pad, textPaint);
             }
         } else {
             String low = t.label != null ? t.label.toLowerCase() : "";
@@ -798,10 +816,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.4f * density);
         paint.setColor(searchQuery.isEmpty() ? theme.subFgColor() : theme.accentColor);
         canvas.drawRect(searchBoxRect, paint); paint.setStyle(Paint.Style.FILL);
-        textPaint.setTypeface(regularTypeface); textPaint.setTextSize(14.5f * density); textPaint.setTextAlign(Paint.Align.LEFT);
-        textPaint.setColor(searchQuery.isEmpty() ? theme.subFgColor() : theme.fgColor());
-        canvas.drawText(searchQuery.isEmpty() ? "Search apps" : searchQuery,
-            searchBoxRect.left + 12f * density, searchBoxRect.centerY() + 5f * density, textPaint);
+        if (phys[0] < 0.92f) {
+            textPaint.setTypeface(regularTypeface); textPaint.setTextSize(14.5f * density); textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setColor(searchQuery.isEmpty() ? theme.subFgColor() : theme.fgColor());
+            canvas.drawText(searchQuery.isEmpty() ? "Search apps" : searchQuery,
+                searchBoxRect.left + 12f * density, searchBoxRect.centerY() + 5f * density, textPaint);
+        }
 
         float scx = settingsBtnRect.centerX(), scy = settingsBtnRect.centerY();
         paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f * density); paint.setColor(theme.fgColor());
@@ -858,8 +878,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 }
                 textPaint.setTypeface(lightTypeface); textPaint.setTextSize(17.5f * density);
                 textPaint.setColor(theme.fgColor()); textPaint.setTextAlign(Paint.Align.LEFT);
-                canvas.drawText(ellipsize(app.label, w - pad * 2f - iconS - 16f * density, textPaint),
-                    pad + iconS + 14f * density, ry + 32f * density, textPaint);
+                float maxAppW = w - pad * 2f - iconS - 16f * density;
+                if (app.ellipsizedLabel == null || Math.abs(app.cachedLabelW - maxAppW) > 1f) {
+                    app.ellipsizedLabel = ellipsize(app.label, maxAppW, textPaint);
+                    app.cachedLabelW = maxAppW;
+                }
+                canvas.drawText(app.ellipsizedLabel, pad + iconS + 14f * density, ry + 32f * density, textPaint);
                 canvas.restore();
             }
         }
@@ -914,6 +938,51 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         }
     }
 
+    private void drawGesturesBall(Canvas canvas, int w, int h) {
+        if (ballX < 0f || ballY < 0f) {
+            ballX = w - 34f * density;
+            ballY = h * 0.62f;
+        }
+        float br = 24f * density;
+        if (ballMenuOpen) {
+            paint.setColor(0x99000000);
+            canvas.drawRect(0, 0, w, h, paint);
+            float panelW = Math.min(w - 32f * density, 310f * density);
+            float panelH = 260f * density;
+            float px = (w - panelW) * 0.5f, py = (h - panelH) * 0.5f;
+            paint.setColor(0xF2151B24);
+            dstRect.set(px, py, px + panelW, py + panelH);
+            canvas.drawRoundRect(dstRect, 16f * density, 16f * density, paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.2f * density); paint.setColor(theme.accentColor);
+            canvas.drawRoundRect(dstRect, 16f * density, 16f * density, paint);
+            paint.setStyle(Paint.Style.FILL);
+
+            textPaint.setTypeface(regularTypeface); textPaint.setTextSize(15f * density);
+            textPaint.setColor(theme.accentColor); textPaint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText("Gestures Hub • " + cachedTimeStr + " • " + batteryPct + "%", px + 14f * density, py + 28f * density, textPaint);
+
+            String[] items = {"Start Home", "All Apps", "Flashlight", "Media Play", "Wi-Fi", "Bluetooth", "Battery", "Settings"};
+            float gap = 8f * density, cw = (panelW - 28f * density - gap * 3f) / 4f, ch = 82f * density;
+            for (int i = 0; i < 8; i++) {
+                float bx = px + 14f * density + (i % 4) * (cw + gap);
+                float by = py + 44f * density + (i / 4) * (ch + gap);
+                ballWidgetRects[i].set(bx, by, bx + cw, by + ch);
+                paint.setColor((i == 2 && torchOn) ? theme.accentColor : 0xFF232B38);
+                canvas.drawRoundRect(ballWidgetRects[i], 10f * density, 10f * density, paint);
+                textPaint.setTextSize(11.5f * density); textPaint.setColor(0xFFFFFFFF); textPaint.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(items[i], bx + cw * 0.5f, by + ch * 0.56f, textPaint);
+            }
+            return;
+        }
+        // Floating translucent Gesture Ball
+        paint.setColor(0x88101620);
+        canvas.drawCircle(ballX, ballY, br, paint);
+        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2f * density); paint.setColor(theme.accentColor);
+        canvas.drawCircle(ballX, ballY, br - 2f * density, paint);
+        paint.setStyle(Paint.Style.FILL); paint.setColor(0xDDFFFFFF);
+        canvas.drawCircle(ballX, ballY, br * 0.36f, paint);
+    }
+
     private String ellipsize(String s, float maxW, Paint p) {
         if (s == null) return "";
         if (p.measureText(s) <= maxW) return s;
@@ -930,6 +999,10 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         int action = ev.getActionMasked();
 
         if (jumpListOpen) { if (action == MotionEvent.ACTION_UP) handleJumpListTap(x, y); return true; }
+        if (theme.gesturesBallEnabled && ballMenuOpen) {
+            if (action == MotionEvent.ACTION_UP) handleBallMenuTap(x, y);
+            return true;
+        }
         if (theme.isW10() && (actionCenterOpen || phys[6] > 0.2f)) {
             if (action == MotionEvent.ACTION_UP) handleActionCenterTap(x, y);
             return true;
@@ -937,8 +1010,11 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
 
         switch (action) {
             case MotionEvent.ACTION_DOWN: {
-                downX = lastX = x; downY = lastY = y; dragMode = 0; longPressFired = false;
+                downX = lastX = x; downY = lastY = y; dragMode = 0; longPressFired = false; ballDragging = false;
                 NativeEngine.nativeStopFling(phys[0] < 0.5f ? 0 : 1);
+                if (theme.gesturesBallEnabled && Math.hypot(x - ballX, y - ballY) <= 30f * density) {
+                    ballDragging = true; return true;
+                }
                 if (theme.isW10() && y < 46f * density) { dragMode = 4; startTicking(); return true; }
 
                 int page = phys[0] < 0.5f ? 0 : 1;
@@ -973,6 +1049,11 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (ballDragging) {
+                    ballX = Math.max(24f * density, Math.min(getWidth() - 24f * density, x));
+                    ballY = Math.max(48f * density, Math.min(getHeight() - 48f * density, y));
+                    invalidate(); return true;
+                }
                 if (dragMode == 4) {
                     NativeEngine.nativeSetActionCenter(Math.max(0f, Math.min(1f, (y - downY) / (200f * density))), true);
                     invalidate(); return true;
@@ -985,7 +1066,10 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                     else if (Math.abs(totalDx) > Math.abs(totalDy) * 1.15f) dragMode = 1;
                     else dragMode = 2;
                 }
-                if (dragMode == 1) NativeEngine.nativeSetPageImmediate(phys[0] - dx / Math.max(1f, getWidth()));
+                if (dragMode == 1) {
+                    NativeEngine.nativeSetPageImmediate(phys[0] - dx / Math.max(1f, getWidth()));
+                    callback.onPageProgress(phys[0]);
+                }
                 else if (dragMode == 2) NativeEngine.nativeScrollBy(phys[0] < 0.5f ? 0 : 1, -dy);
                 else if (dragMode == 3 && selectedEditTileIdx >= 0) {
                     int targetIdx = hitTestTile(x, y);
@@ -998,14 +1082,26 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL: {
+                if (ballDragging) {
+                    ballDragging = false;
+                    if (Math.hypot(x - downX, y - downY) < touchSlop) {
+                        ballMenuOpen = true;
+                    } else {
+                        ballX = (x < getWidth() * 0.5f) ? 28f * density : (getWidth() - 28f * density);
+                    }
+                    invalidate(); return true;
+                }
                 cancelPendingLongPress(); NativeEngine.nativeSetTilt(0f, 0f, false);
-                velocityTracker.computeCurrentVelocity(1000);
+                velocityTracker.computeCurrentVelocity(1000, ViewConfiguration.get(getContext()).getScaledMaximumFlingVelocity());
                 float vx = velocityTracker.getXVelocity(), vy = velocityTracker.getYVelocity();
                 if (dragMode == 4) {
                     actionCenterOpen = (y - downY) > 70f * density || vy > 400f;
                     NativeEngine.nativeSetActionCenter(actionCenterOpen ? 1f : 0f, false);
                 } else if (dragMode == 1) {
-                    float target = (vx < -500f) ? 1f : ((vx > 500f) ? 0f : (phys[0] >= 0.5f ? 1f : 0f));
+                    float target;
+                    if (vx < -320f) target = 1f;
+                    else if (vx > 320f) target = 0f;
+                    else target = phys[0] >= 0.45f ? 1f : 0f;
                     NativeEngine.nativeSetPageTarget(target, -vx);
                 } else if (dragMode == 2) {
                     NativeEngine.nativeFling(phys[0] < 0.5f ? 0 : 1, -vy);
@@ -1020,6 +1116,34 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             }
         }
         return super.onTouchEvent(ev);
+    }
+
+    private void handleBallMenuTap(float x, float y) {
+        for (int i = 0; i < 8; i++) {
+            if (ballWidgetRects[i].contains(x, y)) {
+                ballMenuOpen = false;
+                switch (i) {
+                    case 0: NativeEngine.nativeSetPageTarget(0f, 0f); break;
+                    case 1: NativeEngine.nativeSetPageTarget(1f, 0f); break;
+                    case 2: toggleTorch(); break;
+                    case 3:
+                        try {
+                            android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+                            if (am != null) {
+                                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+                                am.dispatchMediaKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+                            }
+                        } catch (Exception ignored) {}
+                        break;
+                    case 4: LauncherRepository.openSystemSettings(getContext(), Settings.ACTION_WIFI_SETTINGS); break;
+                    case 5: LauncherRepository.openSystemSettings(getContext(), Settings.ACTION_BLUETOOTH_SETTINGS); break;
+                    case 6: LauncherRepository.openSystemSettings(getContext(), Intent.ACTION_POWER_USAGE_SUMMARY); break;
+                    case 7: callback.onOpenSettings(); break;
+                }
+                invalidate(); return;
+            }
+        }
+        ballMenuOpen = false; invalidate();
     }
 
     private void handleActionCenterTap(float x, float y) {

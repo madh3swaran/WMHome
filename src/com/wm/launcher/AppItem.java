@@ -4,6 +4,8 @@ import android.graphics.Bitmap;
 
 public final class AppItem {
     public String label;
+    public String ellipsizedLabel;
+    public float cachedLabelW = -1f;
     public String packageName;
     public String className;
     public Bitmap icon;

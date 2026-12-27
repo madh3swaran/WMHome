@@ -13,6 +13,8 @@ public final class TileItem {
     public String packageName;
     public String className;
     public String label;
+    public String ellipsizedLabel;
+    public float cachedLabelW = -1f;
     public int sizeType;
     public int customColor;
     public Bitmap icon;
