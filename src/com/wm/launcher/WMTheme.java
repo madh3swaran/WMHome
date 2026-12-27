@@ -10,10 +10,8 @@ public final class WMTheme {
     public static final int MODE_WP81 = 0; // Windows Phone 8.1 Metro
     public static final int MODE_W10M = 1; // Windows 10 Mobile / 10X
 
-    public static final int ICON_AUTO = 0;        // WP8.1 in W8.1 mode, W10X Fluent in W10M mode
-    public static final int ICON_WP81 = 1;        // Force Windows 8.1 Metro monochrome
-    public static final int ICON_W10X_FLUENT = 2; // Force Windows 10X Fluent duotone
-    public static final int ICON_ORIGINAL = 3;    // Original Android icons
+    public static final int ICON_ORIGINAL = 0;    // Clean Original / Adaptive icons
+    public static final int ICON_MONOCHROME = 1;  // Minimal Monochrome White icons
 
     public static final int WALLPAPER_NONE = 0;
     public static final int WALLPAPER_SYSTEM = 1;
@@ -39,8 +37,9 @@ public final class WMTheme {
     public float animSpeed = 1.0f; // 1x default transition speed
     public int wallpaperMode = WALLPAPER_NONE;
     public boolean wallpaperParallax = true;
+    public boolean wallpaperOverlap = true; // Tiles overlap wallpaper cleanly
     public int wallpaperDim = 65;
-    public int iconPackMode = ICON_AUTO;
+    public int iconPackMode = ICON_ORIGINAL;
     public String externalIconPack = "";
     public boolean liveTileFlip = true;
     public boolean showTileLabels = true;
@@ -60,8 +59,10 @@ public final class WMTheme {
         t.animSpeed = sp.getFloat("anim_speed", 1.0f);
         t.wallpaperMode = sp.getInt("wallpaper_mode", t.isW10() ? WALLPAPER_GRADIENT_BLUE : WALLPAPER_NONE);
         t.wallpaperParallax = sp.getBoolean("wallpaper_parallax", true);
+        t.wallpaperOverlap = sp.getBoolean("wallpaper_overlap", true);
         t.wallpaperDim = sp.getInt("wallpaper_dim", 65);
-        t.iconPackMode = sp.getInt("icon_pack_mode", ICON_AUTO);
+        t.iconPackMode = sp.getInt("icon_pack_mode", ICON_ORIGINAL);
+        if (t.iconPackMode > ICON_MONOCHROME) t.iconPackMode = ICON_ORIGINAL;
         t.externalIconPack = sp.getString("external_icon_pack", "");
         t.liveTileFlip = sp.getBoolean("live_tile_flip", true);
         t.showTileLabels = sp.getBoolean("show_tile_labels", true);
@@ -82,6 +83,7 @@ public final class WMTheme {
             .putFloat("anim_speed", animSpeed)
             .putInt("wallpaper_mode", wallpaperMode)
             .putBoolean("wallpaper_parallax", wallpaperParallax)
+            .putBoolean("wallpaper_overlap", wallpaperOverlap)
             .putInt("wallpaper_dim", wallpaperDim)
             .putInt("icon_pack_mode", iconPackMode)
             .putString("external_icon_pack", externalIconPack)
@@ -113,7 +115,6 @@ public final class WMTheme {
     public boolean isW10() { return launcherMode == MODE_W10M; }
 
     public int effectiveIconMode() {
-        if (iconPackMode == ICON_AUTO) return isW10() ? ICON_W10X_FLUENT : ICON_WP81;
         return iconPackMode;
     }
 

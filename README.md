@@ -4,78 +4,90 @@
 
 **Unified Windows Phone 8.1 Metro & Windows 10 Mobile / 10X Launcher for Android**
 
-[![Platform](https://img.shields.io/badge/Android-7.0%20--%2017.0%20(API%2024--36)-0078D7?style=for-the-badge&logo=android&logoColor=white)](https://developer.android.com)
-[![Engine](https://img.shields.io/badge/Native%20Engine-C%2B%2B17%20%2B%20NDK-1BA1E2?style=for-the-badge&logo=cplusplus&logoColor=white)](#architecture)
-[![ABI](https://img.shields.io/badge/ABI-arm64--v8a%20%2B%2016KB%20Page%20Aligned-00ABA9?style=for-the-badge)](#android-717-compatibility)
-[![License](https://img.shields.io/badge/License-MIT-107C10?style=for-the-badge)](LICENSE)
+[![Platform](https://img.shields.io/badge/Android-7.0%20--%2017.0-0078D7?style=flat-square&logo=android&logoColor=white)](https://developer.android.com)
+[![Engine](https://img.shields.io/badge/Engine-C%2B%2B17%20Native-1BA1E2?style=flat-square&logo=cplusplus&logoColor=white)](#architecture)
+[![ABI](https://img.shields.io/badge/ABI-arm64--v8a%20%7C%2016KB-00ABA9?style=flat-square)](#android-717-compatibility)
+[![License](https://img.shields.io/badge/License-MIT-107C10?style=flat-square)](LICENSE)
 
-*One launcher. Two iconic eras. Switch live between **Windows Phone 8.1 Metro** and **Windows 10 Mobile / 10X Fluent** in Settings.*
+*Switch live between **Windows Phone 8.1 Metro** and **Windows 10 Mobile / 10X** in one fast, lightweight launcher.*
 
 </div>
 
 ---
 
-## Overview
+## Screenshots
 
-**WM Home** (`com.wm.launcher`) is an ultra-lightweight (~192 KB), zero-bloat Android Home Launcher engineered with a **C++17 native physics & layout engine** (`libwm_engine.so`) and a hardware-accelerated `Choreographer` rendering pipeline. It delivers authentic 60/120Hz Windows Mobile touchband physics, 3D perspective tile tilt, live-flipping tiles, adaptive icon packs, and a modern Windows Settings UI.
+### 1. Windows 10 Mobile Start Screen & Cortana Dock
+Start screen with live tiles, quick system toggles, and bottom Cortana + Action Center + All Apps dock.
+
+<p align="center">
+  <img src="screenshots/01_start_w10m_dock.jpg" alt="Start Screen with Cortana Dock" width="280" />
+</p>
+
+### 2. Live Tiles & Quick System Toggles
+Real-time Clock & Date flip, Battery percentage, Wi-Fi, Bluetooth, Flashlight, and Settings tiles.
+
+<p align="center">
+  <img src="screenshots/02_start_live_tiles.jpg" alt="Live Tiles and Quick Toggles" width="280" />
+</p>
+
+### 3. All Apps List & A–Z Jump List
+Alphabetical app drawer with inline instant C++ fuzzy search and tap-to-open A–Z Jump List headers.
+
+<p align="center">
+  <img src="screenshots/03_all_apps_list.jpg" alt="All Apps List" width="280" />
+</p>
+
+### 4. Launcher Experience Switcher (W8.1 / W10) & Accent Colors
+Modern card-based Settings to switch between Windows Phone 8.1 and Windows 10 Mobile, pick accent colors, and choose icon packs.
+
+<p align="center">
+  <img src="screenshots/04_settings_mode_icons.jpg" alt="Settings Launcher Mode and Accent Colors" width="280" />
+</p>
+
+### 5. Wallpaper, Tile Overlap, Opacity & `1x` Transition Speed
+Choose Solid, System, Gallery, or Gradient wallpapers with parallax, tile overlap/opacity, dimming, and `1x` fluid animations.
+
+<p align="center">
+  <img src="screenshots/05_settings_wallpaper_anim.jpg" alt="Settings Wallpaper and Animation Speed" width="280" />
+</p>
+
+### 6. System Updates, GitHub Auto-Check & Developer Info
+One-tap GitHub update checker, runtime permission setup, default launcher shortcut, and developer links.
+
+<p align="center">
+  <img src="screenshots/06_settings_system_dev.jpg" alt="Settings System and Developer Info" width="280" />
+</p>
+
+### 7. Translucent Tiles Over Custom / System Wallpaper
+Full-bleed wallpaper behind crisp, full-opacity app icons and translucent Metro/Fluent tiles.
+
+<p align="center">
+  <img src="screenshots/07_start_wallpaper_parallax.jpg" alt="Start Screen Wallpaper Overlap" width="280" />
+</p>
 
 ---
 
-## Dual-Mode Experience (Live Switchable)
+## Dual-Mode Comparison
 
-| Feature | Windows Phone 8.1 Mode | Windows 10 Mobile / 10X Mode |
+| Feature | Windows Phone 8.1 | Windows 10 Mobile / 10X |
 | :--- | :--- | :--- |
-| **Start Grid** | Classic 4-column Metro grid (6-col optional) | 6-column Fluent grid with **4×4 Large** tiles |
-| **Tile Surface** | Solid OLED Metro tiles (optional transparency) | Translucent Acrylic tiles with 1dp border |
-| **Iconography** | Flat monochrome **WP 8.1** white vector glyphs | **Windows 10X** Fluent Duotone rounded glyphs |
-| **Navigation** | Bottom-right circular `→` Metro arrow | Bottom **Cortana** search + **Action Center** + `All apps →` |
-| **Quick Actions** | Dedicated Wi-Fi, Bluetooth, Flashlight, Battery tiles | Swipe-down **Action Center** (8 live toggles) |
-| **App List** | Solid accent letter headers + A–Z Jump List | Outlined accent letter headers + A–Z Jump List |
-
----
-
-## Key Features
-
-- **Butter-Smooth C++17 Physics (`1x` Default):** Semi-implicit Euler spring-damper solver with sub-stepping for 60Hz/90Hz/120Hz displays, rubber-band vertical overscroll, and 3D `Camera` perspective tile tilt on touch.
-- **Live Tiles:** Real-time Clock & Date, Battery % & charging state, Wi-Fi status, Bluetooth shortcut, hardware **Flashlight** toggle (`CameraManager.setTorchMode`), and staggered 3D tile flips.
-- **Full Tile Edit Mode:** Long-press any Start tile to **Unpin (`✕`)**, **Resize (`1×1` → `2×2` → `4×2` → `4×4`)**, or **Drag-and-drop reorder** with instant C++ bitmask grid re-packing.
-- **Adapted Icons & Icon Packs:** Extracts `AdaptiveIconDrawable` foreground layers on Android 8–17 so monochrome and Fluent icons never render as solid squares. Includes **Auto**, **Windows 8.1 Metro**, **Windows 10X Fluent**, **Original Android**, and **External Icon Pack** discovery.
-- **Modern Windows Settings UI:** Card-based dark/light UI with vector badge icons, button touch-scale animations, `0.5x / 1x / 1.5x / 2x` transition speed, Gallery/System/Gradient **Wallpapers** with parallax & dimming, and **First-Time Quick Guide + Compact Changelog** popup.
-- **GitHub Auto-Update Checker:** Automatically checks GitHub Releases (`madh3swaran/wm-launchers`) every 24h or manually from Settings.
+| **Grid** | 4-column Metro (6-col optional) | 6-column Fluent + **4×4 Large** tiles |
+| **Navigation** | Circular `→` Metro arrow | Bottom **Cortana** + **Action Center** + `All apps →` |
+| **Live Media** | Photos, Videos & Files live tile flips | Photos, Videos & Files live tile flips |
+| **Action Center** | Quick toggle tiles | Swipe-down 8-toggle Action Center |
 
 ---
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Android Java UI Layer                    │
-│  MainActivity · SettingsActivity · ChangelogHelper          │
-│  WMCanvasView (Choreographer 60/120Hz) · LauncherRepository │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ JNI (Zero-GC float[] buffers)
-┌──────────────────────────────▼──────────────────────────────┐
-│               C++17 Native Engine (libwm_engine.so)         │
-│  • Spring1D Solver (Page, Scroll, 3D Tilt, Action Center)   │
-│  • Bitmask 2D Tile Grid Packer (1x1, 2x2, 4x2, 4x4)         │
-│  • Case-insensitive Fuzzy App Search Scorer                 │
-│  • Pure-Java Fallback (non-arm64 ABIs)                      │
-└─────────────────────────────────────────────────────────────┘
-```
+- **Native C++17 Engine (`libwm_engine.so`):** Spring-damper physics (`pageX`, `scrollY`, `3D tilt`, `actionCenter`), 2D bitmask tile grid solver, and fuzzy app search with pure-Java fallback.
+- **Zero-Allocation Render Loop:** Pre-scaled wallpaper cache, cached `LinearGradient` shaders, and `Choreographer` 60/120Hz frame pacing.
+- **Android 7–17 Ready:** `minSdkVersion 24`, `-static-libstdc++`, 16KB page-size `.so` alignment, and `RECEIVER_EXPORTED` on API 33+.
 
 ---
 
-## Android 7–17 Compatibility
-
-- `minSdkVersion 24` (Android 7.0) to `targetSdkVersion 34` (tested up to Android 17 SDK).
-- **Static C++ Runtime (`-static-libstdc++`):** Zero external `libc++_shared.so` dependency (`NEEDED`: `libm.so`, `libdl.so`, `libc.so` only).
-- **16KB Page-Size Ready:** Compiled with `-Wl,-z,max-page-size=16384` and 16,384-byte `.so` ZIP alignment for Android 15–17 devices.
-- **Android 14+ Receiver Compliance:** Uses `Context.RECEIVER_EXPORTED` on API 33+.
-- **Recent Apps Switching:** `android:excludeFromRecents="false"` with `singleTask` preserves scroll/page state seamlessly.
-
----
-
-## Build from Source (Termux / On-Device)
+## Build from Source (Termux)
 
 ```bash
 pkg install clang openjdk-17 aapt2 d8 apksigner
@@ -85,14 +97,11 @@ chmod +x build.sh
 ./build.sh
 ```
 
-Output APK: `dist/WMHome-Build1.apk`
-
 ---
 
 ## Developer & License
 
 - **Developer:** `madh3swaran`
-- **Telegram Bridge ID:** [@madh3swaran](https://t.me/madh3swaran)
+- **Telegram:** [@madh3swaran](https://t.me/madh3swaran)
 - **GitHub:** [github.com/madh3swaran](https://github.com/madh3swaran)
-- **Inspired By:** Microsoft Windows Phone 8.1 Metro UI & Windows 10 Mobile / 10X
 - **License:** [MIT License](LICENSE)

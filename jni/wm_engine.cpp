@@ -166,12 +166,12 @@ Java_com_wm_launcher_NativeEngine_jniSetTilt(JNIEnv*, jclass, jfloat normX, jflo
 // Writes 7 floats: [0]=pageX, [1]=startScrollY, [2]=appsScrollY, [3]=tiltX, [4]=tiltY, [5]=tiltScale, [6]=actionCenter
 JNIEXPORT jint JNICALL
 Java_com_wm_launcher_NativeEngine_jniStep(JNIEnv* env, jclass, jfloat dt, jfloatArray outState) {
-    stepSpring(g_w10.pageX, 250.0f, 29.0f, dt);
-    stepSpring(g_w10.actionCenter, 270.0f, 30.0f, dt);
+    stepSpring(g_w10.pageX, 190.0f, 24.0f, dt);
+    stepSpring(g_w10.actionCenter, 210.0f, 26.0f, dt);
 
     if (g_w10.startFlinging) {
         g_w10.startScrollY.pos += g_w10.startVelocity * dt;
-        g_w10.startVelocity *= std::exp(-3.4f * dt);
+        g_w10.startVelocity *= std::exp(-2.6f * dt);
         if (g_w10.startScrollY.pos < 0.0f || g_w10.startScrollY.pos > g_w10.startMaxScroll) {
             g_w10.startVelocity *= std::exp(-14.0f * dt);
             g_w10.startScrollY.target = std::max(0.0f, std::min(g_w10.startMaxScroll, g_w10.startScrollY.pos));
@@ -186,7 +186,7 @@ Java_com_wm_launcher_NativeEngine_jniStep(JNIEnv* env, jclass, jfloat dt, jfloat
 
     if (g_w10.appsFlinging) {
         g_w10.appsScrollY.pos += g_w10.appsVelocity * dt;
-        g_w10.appsVelocity *= std::exp(-3.2f * dt);
+        g_w10.appsVelocity *= std::exp(-2.5f * dt);
         if (g_w10.appsScrollY.pos < 0.0f || g_w10.appsScrollY.pos > g_w10.appsMaxScroll) {
             g_w10.appsVelocity *= std::exp(-14.0f * dt);
             g_w10.appsScrollY.target = std::max(0.0f, std::min(g_w10.appsMaxScroll, g_w10.appsScrollY.pos));

@@ -188,9 +188,18 @@ public final class LauncherRepository {
         tiles.add(new TileItem("t_settings", "@settings", "", "", "Settings", TileItem.SIZE_SMALL, 0));
         tiles.add(new TileItem("t_battery", "@battery", "", "", "Battery", TileItem.SIZE_MEDIUM, 0));
 
+        AppItem photos = findByKeywords(apps, "photos", "gallery", "album");
+        if (photos != null) tiles.add(makeAppTile("t_photos", photos, TileItem.SIZE_MEDIUM));
+
+        AppItem videos = findByKeywords(apps, "video", "m-player", "vlc", "player", "youtube");
+        if (videos != null) tiles.add(makeAppTile("t_videos", videos, TileItem.SIZE_MEDIUM));
+
+        AppItem files = findByKeywords(apps, "files", "mfiles", "explorer", "file manager");
+        if (files != null) tiles.add(makeAppTile("t_files", files, TileItem.SIZE_WIDE));
+
         int added = 0;
         for (AppItem a : apps) {
-            if (added >= 4) break;
+            if (added >= 3) break;
             boolean already = false;
             for (TileItem t : tiles) if (a.packageName.equals(t.packageName)) { already = true; break; }
             if (!already) { tiles.add(makeAppTile("t_extra_" + added, a, TileItem.SIZE_MEDIUM)); added++; }

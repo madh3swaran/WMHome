@@ -105,8 +105,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     private boolean batteryCharging = false;
     private boolean wifiConnected = false;
     private Bitmap wallpaperBitmap = null;
+    private Bitmap scaledWallpaper = null;
+    private Shader cachedGradient = null;
+    private int cachedGradMode = -1, cachedGradW = 0, cachedGradH = 0;
+    private final PorterDuffColorFilter monoFilter = new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN);
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Camera cam3d = new Camera();
     private final Matrix mat3d = new Matrix();
@@ -131,6 +135,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         initTorch();
         refreshSystemStatus();
         reloadData();
+        MediaFeedHelper.loadAsync(ctx, this::invalidate);
         startTicking();
     }
 
@@ -185,6 +190,8 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             NativeEngine.nativeSetActionCenter(0f, true);
         }
         wallpaperBitmap = null;
+        scaledWallpaper = null;
+        cachedGradient = null;
         if (theme.wallpaperMode == WMTheme.WALLPAPER_CUSTOM) {
             try {
                 File f = new File(getContext().getFilesDir(), "custom_wallpaper.jpg");
@@ -196,8 +203,27 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 if (d instanceof BitmapDrawable) wallpaperBitmap = ((BitmapDrawable) d).getBitmap();
             } catch (Exception ignored) {}
         }
+        prepareWallpaperCache();
         solveStartGrid();
         invalidate();
+    }
+
+    private void prepareWallpaperCache() {
+        int w = getWidth(), h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (wallpaperBitmap != null) {
+            float scale = Math.max((float) w / wallpaperBitmap.getWidth(), (float) h / wallpaperBitmap.getHeight()) * 1.06f;
+            int bw = Math.max(w, Math.round(wallpaperBitmap.getWidth() * scale));
+            int bh = Math.max(h, Math.round(wallpaperBitmap.getHeight() * scale));
+            scaledWallpaper = Bitmap.createScaledBitmap(wallpaperBitmap, bw, bh, true);
+        }
+        if (theme.wallpaperMode >= WMTheme.WALLPAPER_GRADIENT_BLUE) {
+            int c1 = 0xFF001E4E, c2 = 0xFF0078D7;
+            if (theme.wallpaperMode == WMTheme.WALLPAPER_GRADIENT_SUNSET) { c1 = 0xFF3A0028; c2 = 0xFFE85D04; }
+            else if (theme.wallpaperMode == WMTheme.WALLPAPER_GRADIENT_AURORA) { c1 = 0xFF042A2B; c2 = 0xFF00ABA9; }
+            cachedGradient = new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP);
+            cachedGradMode = theme.wallpaperMode; cachedGradW = w; cachedGradH = h;
+        }
     }
 
     public void reloadData() {
@@ -294,6 +320,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        prepareWallpaperCache();
         solveStartGrid();
         rebuildAppRows();
     }
@@ -329,6 +356,12 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                     if (t.flipPhase >= 1.0f) {
                         t.flipPhase = 0f;
                         t.showingBack = !t.showingBack;
+                        if (t.showingBack) {
+                            String lbl = t.label != null ? t.label.toLowerCase() : "";
+                            if (lbl.contains("photo") || lbl.contains("gallery")) MediaFeedHelper.nextPhoto();
+                            else if (lbl.contains("video") || lbl.contains("player")) MediaFeedHelper.nextVideo();
+                            else if (lbl.contains("file") || lbl.contains("explorer")) MediaFeedHelper.nextFile();
+                        }
                         t.nextFlipAt = t.showingBack ? 3.2f : (5.5f + (Math.abs(t.id.hashCode()) % 5));
                     }
                 }
@@ -364,21 +397,20 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
 
         canvas.drawColor(theme.bgColor());
         if (theme.wallpaperMode >= WMTheme.WALLPAPER_GRADIENT_BLUE) {
-            int c1 = 0xFF001E4E, c2 = 0xFF0078D7;
-            if (theme.wallpaperMode == WMTheme.WALLPAPER_GRADIENT_SUNSET) { c1 = 0xFF3A0028; c2 = 0xFFE85D04; }
-            else if (theme.wallpaperMode == WMTheme.WALLPAPER_GRADIENT_AURORA) { c1 = 0xFF042A2B; c2 = 0xFF00ABA9; }
-            paint.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
+            if (cachedGradient == null || cachedGradMode != theme.wallpaperMode || cachedGradW != w || cachedGradH != h) {
+                prepareWallpaperCache();
+            }
+            paint.setShader(cachedGradient);
+            paint.setAlpha(255);
             canvas.drawRect(0, 0, w, h, paint);
             paint.setShader(null);
-        } else if (theme.hasWallpaper() && wallpaperBitmap != null) {
-            float scale = Math.max((float) w / wallpaperBitmap.getWidth(), (float) h / wallpaperBitmap.getHeight()) * 1.08f;
-            float bw = wallpaperBitmap.getWidth() * scale, bh = wallpaperBitmap.getHeight() * scale;
+        } else if (theme.hasWallpaper() && scaledWallpaper != null) {
+            float bw = scaledWallpaper.getWidth(), bh = scaledWallpaper.getHeight();
             float px = theme.wallpaperParallax ? (-phys[0] * (bw - w) * 0.45f) : (-(bw - w) * 0.5f);
             float py = -(h - bh) * 0.5f;
-            dstRect.set(px, py, px + bw, py + bh);
-            paint.setAlpha(235);
-            canvas.drawBitmap(wallpaperBitmap, null, dstRect, paint);
+            paint.setColor(0xFFFFFFFF);
             paint.setAlpha(255);
+            canvas.drawBitmap(scaledWallpaper, px, py, paint);
             paint.setColor(Color.argb(theme.wallpaperDim, theme.darkMode ? 0 : 255, theme.darkMode ? 0 : 255, theme.darkMode ? 0 : 255));
             canvas.drawRect(0, 0, w, h, paint);
         }
@@ -499,7 +531,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     private void drawTile(Canvas canvas, TileItem t, boolean back, boolean dimmed) {
         int baseColor = t.customColor != 0 ? t.customColor : theme.accentColor;
         if ("@flashlight".equals(t.actionType) && torchOn) baseColor = 0xFFFFB900;
-        int fill = theme.tileFill(baseColor);
+        int fill = theme.wallpaperOverlap ? theme.tileFill(baseColor) : (baseColor | 0xFF000000);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(fill);
         if (dimmed) paint.setAlpha(Math.round(Color.alpha(fill) * 0.45f));
@@ -510,6 +542,7 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         } else {
             canvas.drawRect(t.x, t.y, t.x + t.w, t.y + t.h, paint);
         }
+        paint.setColor(0xFFFFFFFF);
         paint.setAlpha(255);
 
         if (theme.isW10()) {
@@ -517,6 +550,8 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             if (rad > 0.5f) { dstRect.set(t.x, t.y, t.x + t.w, t.y + t.h); canvas.drawRoundRect(dstRect, rad, rad, paint); }
             else canvas.drawRect(t.x, t.y, t.x + t.w, t.y + t.h, paint);
             paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFFFFF);
+            paint.setAlpha(255);
         }
 
         float pad = 9f * density;
@@ -568,29 +603,49 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
             float iconS = Math.min(t.w, t.h) * (t.sizeType == TileItem.SIZE_SMALL ? 0.55f : 0.44f);
             float cx = t.x + t.w * 0.5f, cy = t.y + t.h * (t.sizeType == TileItem.SIZE_SMALL ? 0.5f : 0.40f);
             int eff = theme.effectiveIconMode();
-            if (eff != WMTheme.ICON_ORIGINAL && drawAdaptedGlyph(canvas, t.id, t.label, cx, cy, Math.min(t.w, t.h) * 0.22f, eff == WMTheme.ICON_W10X_FLUENT)) {
-                // Adapted glyph drawn
-            } else {
-                Bitmap bmp = (eff == WMTheme.ICON_ORIGINAL) ? t.icon : (t.fgIcon != null ? t.fgIcon : t.icon);
-                if (bmp != null) {
-                    dstRect.set(cx - iconS * 0.5f, cy - iconS * 0.5f, cx + iconS * 0.5f, cy + iconS * 0.5f);
-                    if (eff == WMTheme.ICON_WP81) paint.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-                    canvas.drawBitmap(bmp, null, dstRect, paint);
-                    paint.setColorFilter(null);
-                }
+            Bitmap bmp = (eff == WMTheme.ICON_MONOCHROME && t.fgIcon != null) ? t.fgIcon : t.icon;
+            if (bmp != null) {
+                dstRect.set(cx - iconS * 0.5f, cy - iconS * 0.5f, cx + iconS * 0.5f, cy + iconS * 0.5f);
+                paint.setColor(0xFFFFFFFF);
+                paint.setAlpha(255);
+                if (eff == WMTheme.ICON_MONOCHROME) paint.setColorFilter(monoFilter);
+                canvas.drawBitmap(bmp, null, dstRect, paint);
+                paint.setColorFilter(null);
             }
             if (t.sizeType != TileItem.SIZE_SMALL && theme.showTileLabels) {
                 textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density); textPaint.setTextAlign(Paint.Align.LEFT);
                 canvas.drawText(ellipsize(t.label, t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h - pad, textPaint);
             }
         } else {
-            textPaint.setTypeface(lightTypeface);
-            textPaint.setTextSize(t.sizeType == TileItem.SIZE_SMALL ? 11f * density : 16f * density);
-            textPaint.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(ellipsize(t.label, t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h * 0.48f, textPaint);
-            if (t.sizeType != TileItem.SIZE_SMALL) {
-                textPaint.setTypeface(regularTypeface); textPaint.setTextSize(11f * density);
-                canvas.drawText(theme.isW10() ? "Windows 10 Live Tile" : "Tap to launch", t.x + pad, t.y + t.h - pad, textPaint);
+            String low = t.label != null ? t.label.toLowerCase() : "";
+            if ((low.contains("photo") || low.contains("gallery") || low.contains("album")) && MediaFeedHelper.currentPhoto() != null) {
+                Bitmap pBmp = MediaFeedHelper.currentPhoto();
+                dstRect.set(t.x, t.y, t.x + t.w, t.y + t.h);
+                paint.setColor(0xFFFFFFFF); paint.setAlpha(255);
+                canvas.drawBitmap(pBmp, null, dstRect, paint);
+                paint.setColor(0x66000000);
+                canvas.drawRect(t.x, t.y + t.h - 26f * density, t.x + t.w, t.y + t.h, paint);
+                textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density); textPaint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText(t.label, t.x + pad, t.y + t.h - pad, textPaint);
+            } else if (low.contains("video") || low.contains("player") || low.contains("vlc")) {
+                textPaint.setTypeface(lightTypeface); textPaint.setTextSize(15f * density); textPaint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText("Recent Video", t.x + pad, t.y + t.h * 0.36f, textPaint);
+                textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density);
+                canvas.drawText(ellipsize(MediaFeedHelper.currentVideo(), t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h - pad, textPaint);
+            } else if (low.contains("file") || low.contains("explorer") || low.contains("mfiles")) {
+                textPaint.setTypeface(lightTypeface); textPaint.setTextSize(15f * density); textPaint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText("Recent File", t.x + pad, t.y + t.h * 0.36f, textPaint);
+                textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density);
+                canvas.drawText(ellipsize(MediaFeedHelper.currentFile(), t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h - pad, textPaint);
+            } else {
+                textPaint.setTypeface(lightTypeface);
+                textPaint.setTextSize(t.sizeType == TileItem.SIZE_SMALL ? 11f * density : 16f * density);
+                textPaint.setTextAlign(Paint.Align.LEFT);
+                canvas.drawText(ellipsize(t.label, t.w - pad * 2f, textPaint), t.x + pad, t.y + t.h * 0.48f, textPaint);
+                if (t.sizeType != TileItem.SIZE_SMALL) {
+                    textPaint.setTypeface(regularTypeface); textPaint.setTextSize(11f * density);
+                    canvas.drawText(theme.isW10() ? "Windows 10 Live Tile" : "Tap to launch", t.x + pad, t.y + t.h - pad, textPaint);
+                }
             }
         }
     }
@@ -777,17 +832,14 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 }
                 paint.setColor(theme.accentColor);
                 canvas.drawRect(pad, ry + 8f * density, pad + iconS, ry + 8f * density + iconS, paint);
-                float icx = pad + iconS * 0.5f, icy = ry + 8f * density + iconS * 0.5f;
-                if (eff != WMTheme.ICON_ORIGINAL && drawAdaptedGlyph(canvas, "", app.label, icx, icy, iconS * 0.28f, eff == WMTheme.ICON_W10X_FLUENT)) {
-                    // Adapted glyph
-                } else {
-                    Bitmap bmp = (eff == WMTheme.ICON_ORIGINAL) ? app.icon : (app.fgIcon != null ? app.fgIcon : app.icon);
-                    if (bmp != null) {
-                        dstRect.set(pad + 3f * density, ry + 11f * density, pad + iconS - 3f * density, ry + 8f * density + iconS - 3f * density);
-                        if (eff == WMTheme.ICON_WP81) paint.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-                        canvas.drawBitmap(bmp, null, dstRect, paint);
-                        paint.setColorFilter(null);
-                    }
+                Bitmap bmp = (eff == WMTheme.ICON_MONOCHROME && app.fgIcon != null) ? app.fgIcon : app.icon;
+                if (bmp != null) {
+                    dstRect.set(pad + 3f * density, ry + 11f * density, pad + iconS - 3f * density, ry + 8f * density + iconS - 3f * density);
+                    paint.setColor(0xFFFFFFFF);
+                    paint.setAlpha(255);
+                    if (eff == WMTheme.ICON_MONOCHROME) paint.setColorFilter(monoFilter);
+                    canvas.drawBitmap(bmp, null, dstRect, paint);
+                    paint.setColorFilter(null);
                 }
                 textPaint.setTypeface(lightTypeface); textPaint.setTextSize(17.5f * density);
                 textPaint.setColor(theme.fgColor()); textPaint.setTextAlign(Paint.Align.LEFT);

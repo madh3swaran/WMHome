@@ -129,7 +129,7 @@ public final class SettingsActivity extends Activity {
 
         // Card 2: Icons & Icon Pack
         LinearLayout cIcon = addCard(root, "Icons & Icon Pack");
-        String[] iconModes = {"Auto (Match W8.1 / W10X Mode)", "Windows 8.1 Metro", "Windows 10X Fluent", "Original Android Icons"};
+        String[] iconModes = {"Original / Adaptive Icons", "Monochrome Minimal"};
         for (int i = 0; i < iconModes.length; i++) {
             final int mode = i;
             addActionRow(cIcon, (theme.iconPackMode == mode ? "● " : "○ ") + iconModes[i], v -> {
@@ -149,8 +149,9 @@ public final class SettingsActivity extends Activity {
             });
         }
         addActionRow(cWp, "Choose Image from Gallery...", v -> pickWallpaperFromGallery());
+        addSwitch(cWp, "Tiles overlap wallpaper (translucent)", theme.wallpaperOverlap, checked -> { theme.wallpaperOverlap = checked; theme.save(this); });
         addSwitch(cWp, "Wallpaper parallax scroll", theme.wallpaperParallax, checked -> { theme.wallpaperParallax = checked; theme.save(this); });
-        addSlider(cWp, "Tile Opacity", 50, 255, theme.tileAlpha, p -> { theme.tileAlpha = p; theme.save(this); });
+        addSlider(cWp, "Tile Opacity (Background only)", 50, 255, theme.tileAlpha, p -> { theme.tileAlpha = p; theme.save(this); });
         addSlider(cWp, "Wallpaper Dimming", 0, 200, theme.wallpaperDim, p -> { theme.wallpaperDim = p; theme.save(this); });
 
         // Card 4: Animations & Start Layout (1x default)
@@ -226,11 +227,13 @@ public final class SettingsActivity extends Activity {
         profileRow.addView(infoCol);
         cDev.addView(profileRow);
 
-        LinearLayout chipRow = new LinearLayout(this);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
-        addChipButton(chipRow, "Telegram @madh3swaran", v -> openUrl("https://t.me/madh3swaran"));
-        addChipButton(chipRow, "GitHub: madh3swaran", v -> openUrl("https://github.com/madh3swaran"));
-        cDev.addView(chipRow);
+        LinearLayout iconLinkRow = new LinearLayout(this);
+        iconLinkRow.setOrientation(LinearLayout.HORIZONTAL);
+        iconLinkRow.setGravity(Gravity.START);
+        iconLinkRow.setPadding(0, Math.round(2 * d), 0, Math.round(10 * d));
+        addSocialIconButton(iconLinkRow, true, v -> openUrl("https://t.me/madh3swaran"));
+        addSocialIconButton(iconLinkRow, false, v -> openUrl("https://github.com/madh3swaran"));
+        cDev.addView(iconLinkRow);
 
         addActionRow(cDev, "Source Code: github.com/madh3swaran", v -> openUrl("https://github.com/madh3swaran"));
         addActionRow(cDev, "License: MIT License (View)", v -> showLicenseDialog());
@@ -398,6 +401,46 @@ public final class SettingsActivity extends Activity {
         tv.setText(text); tv.setTextSize(13.5f); tv.setTextColor(theme.subFgColor());
         tv.setPadding(0, Math.round(6 * d), 0, Math.round(4 * d));
         card.addView(tv);
+    }
+
+    private void addSocialIconButton(LinearLayout row, final boolean isTelegram, View.OnClickListener listener) {
+        View btn = new View(this) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override protected void onDraw(Canvas c) {
+                float w = getWidth(), h = getHeight(), cx = w * 0.5f, cy = h * 0.5f, r = w * 0.28f;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(isTelegram ? 0xFF0088CC : 0xFF24292E);
+                c.drawCircle(cx, cy, w * 0.46f, p);
+                p.setColor(Color.WHITE);
+                if (isTelegram) {
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.moveTo(cx - r * 0.9f, cy + r * 0.05f);
+                    path.lineTo(cx + r * 0.85f, cy - r * 0.7f);
+                    path.lineTo(cx + r * 0.45f, cy + r * 0.8f);
+                    path.lineTo(cx - r * 0.1f, cy + r * 0.3f);
+                    path.close();
+                    c.drawPath(path, p);
+                } else {
+                    c.drawCircle(cx, cy, r * 0.75f, p);
+                    p.setColor(0xFF24292E);
+                    c.drawCircle(cx, cy + r * 0.2f, r * 0.42f, p);
+                    p.setColor(Color.WHITE);
+                    c.drawCircle(cx - r * 0.4f, cy - r * 0.55f, r * 0.22f, p);
+                    c.drawCircle(cx + r * 0.4f, cy - r * 0.55f, r * 0.22f, p);
+                }
+            }
+        };
+        int s = Math.round(46 * d);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
+        lp.rightMargin = Math.round(14 * d);
+        btn.setLayoutParams(lp);
+        btn.setOnTouchListener((v, ev) -> {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(70).start();
+            else if (ev.getActionMasked() == MotionEvent.ACTION_UP || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) v.animate().scaleX(1f).scaleY(1f).setDuration(100).start();
+            return false;
+        });
+        btn.setOnClickListener(listener);
+        row.addView(btn);
     }
 
     private void addChipButton(LinearLayout row, String text, View.OnClickListener listener) {
