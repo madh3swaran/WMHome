@@ -117,6 +117,9 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
     private final RectF dstRect = new RectF();
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE, MMM d", Locale.getDefault());
+    private String cachedTimeStr = "";
+    private String cachedDateStr = "";
+    private long lastClockMinute = -1L;
     private final Typeface lightTypeface;
     private final Typeface regularTypeface;
 
@@ -347,11 +350,13 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
         float simDt = dt * Math.max(0.1f, theme.animSpeed);
 
         int animating = NativeEngine.nativeStep(simDt, phys);
+        boolean anyFlipping = false;
         if (theme.liveTileFlip && !editMode) {
             for (TileItem t : tiles) {
                 if (!t.isLiveCapable()) continue;
                 t.nextFlipAt -= simDt;
                 if (t.nextFlipAt <= 0f) {
+                    anyFlipping = true;
                     t.flipPhase += simDt * 1.8f;
                     if (t.flipPhase >= 1.0f) {
                         t.flipPhase = 0f;
@@ -367,9 +372,19 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 }
             }
         }
+        long curMin = System.currentTimeMillis() / 60000L;
+        boolean clockChanged = (curMin != lastClockMinute);
+        if (clockChanged) {
+            lastClockMinute = curMin;
+            Date now = new Date();
+            cachedTimeStr = timeFmt.format(now);
+            cachedDateStr = dateFmt.format(now);
+        }
         float targetAppScale = (pressedAppIdx >= 0) ? 0.965f : 1.0f;
         appPressScale += (targetAppScale - appPressScale) * Math.min(1f, dt * 18f);
-        if (animating != 0 || theme.liveTileFlip || Math.abs(targetAppScale - appPressScale) > 0.002f) invalidate();
+        if (animating != 0 || anyFlipping || clockChanged || Math.abs(targetAppScale - appPressScale) > 0.002f) {
+            invalidate();
+        }
         Choreographer.getInstance().postFrameCallback(this);
     }
 
@@ -562,14 +577,14 @@ public final class WMCanvasView extends View implements Choreographer.FrameCallb
                 textPaint.setTypeface(lightTypeface);
                 textPaint.setTextSize(t.sizeType == TileItem.SIZE_SMALL ? 14f * density : 38f * density);
                 textPaint.setTextAlign(Paint.Align.LEFT);
-                canvas.drawText(timeFmt.format(new Date()), t.x + pad, t.y + t.h * 0.54f, textPaint);
+                canvas.drawText(cachedTimeStr, t.x + pad, t.y + t.h * 0.54f, textPaint);
                 if (t.sizeType != TileItem.SIZE_SMALL) {
                     textPaint.setTypeface(regularTypeface); textPaint.setTextSize(13f * density);
-                    canvas.drawText(dateFmt.format(new Date()), t.x + pad, t.y + t.h - pad, textPaint);
+                    canvas.drawText(cachedDateStr, t.x + pad, t.y + t.h - pad, textPaint);
                 }
             } else {
                 textPaint.setTypeface(lightTypeface); textPaint.setTextSize(16f * density); textPaint.setTextAlign(Paint.Align.LEFT);
-                canvas.drawText(dateFmt.format(new Date()), t.x + pad, t.y + t.h * 0.42f, textPaint);
+                canvas.drawText(cachedDateStr, t.x + pad, t.y + t.h * 0.42f, textPaint);
                 textPaint.setTypeface(regularTypeface); textPaint.setTextSize(12f * density);
                 canvas.drawText("Battery " + batteryPct + "% • " + (wifiConnected ? "Wi-Fi On" : "Offline"), t.x + pad, t.y + t.h - pad, textPaint);
             }
